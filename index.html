@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Zynex Kit Creator</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            primary: 'rgb(var(--color-primary) / <alpha-value>)',
+            secondary: 'rgb(var(--color-secondary) / <alpha-value>)'
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Phosphor Icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+  <!-- AI Background Removal Library -->
+  <script src="https://unpkg.com/@imgly/background-removal@1.4.3/dist/browser/umd/index.js"></script>
+
+  <!-- React & ReactDOM -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  
+  <!-- Babel -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-slate-50 dark:bg-[#09090b] text-slate-800 dark:text-zinc-100 font-sans transition-colors duration-300 selection:bg-primary selection:text-black">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useRef, useEffect } = React;
+
+    const API_KEY = ""; // Kendi ortamında burası otomatik dolar
+    const MODEL_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=${API_KEY}`;
+
+    const AI_MODELS = {
+      "gemini_2_5_flash": { group: "Google Gemini", label: "Gemini 2.5 Flash (Hızlı & Aktif)" },
+      "gemini_3_pro": { group: "Google Gemini", label: "Gemini 3 Pro Image" },
+      "gemini_pro_vision": { group: "Google Gemini", label: "Gemini Pro Vision" },
+      "dalle_3": { group: "ChatGPT (OpenAI)", label: "DALL-E 3 (Ultra HD)" },
+      "dalle_2": { group: "ChatGPT (OpenAI)", label: "DALL-E 2" },
+      "dreamina_pro": { group: "Dreamina", label: "Dreamina Pro" },
+      "dreamina_fast": { group: "Dreamina", label: "Dreamina Fast" },
+      "sd_3": { group: "Stable Diffusion", label: "Stable Diffusion 3.0" },
+      "sdxl": { group: "Stable Diffusion", label: "SDXL 1.0" },
+      "sd_1_5": { group: "Stable Diffusion", label: "Stable Diffusion 1.5" },
+    };
+
+    const COMPOSITIONS_PROMPTS = {
+      sadece_forma: 'Only the soccer jersey top visible.',
+      forma_sort: 'Soccer jersey top and matching athletic shorts visible.',
+      forma_sort_corap: 'EXTREMELY IMPORTANT: Full soccer kit including jersey top, matching shorts, AND team football socks MUST all be clearly visible in the frame. Full body layout.'
+    };
+
+    const STYLE_PROMPTS = {
+      askida: 'hanging elegantly on a premium wooden hanger against a clean studio backdrop, true floating hanger effect',
+      dar_kesim: 'slim fit, tight athletic contour fit showing fabric tension, professional player spec',
+      standart: 'standard regular athletic fit, professional sports apparel presentation',
+      ucan: 'dynamic floating in mid-air, wind-blown fabric, zero gravity dynamic motion presentation'
+    };
+
+    const LIGHTING_PROMPTS = {
+      standart: 'Standard clear studio lighting',
+      gece: 'Dark night mode stadium lighting, moody',
+      gunduz: 'Bright natural daylight outdoor',
+      karanlik_sag: 'Dramatic shadows, strong lighting from the right side',
+      karanlik_sol: 'Dramatic shadows, strong lighting from the left side'
+    };
+
+    const PALETTES = {
+      yesil_sari: { id: 'yesil_sari', prim: '34 197 94', sec: '234 179 8', isSharp: false },
+      mavi_mor: { id: 'mavi_mor', prim: '59 130 246', sec: '168 85 247', isSharp: false },
+      kirmizi_sari: { id: 'kirmizi_sari', prim: '239 68 68', sec: '234 179 8', isSharp: false },
+      siyah_beyaz: { id: 'siyah_beyaz', prim: '82 82 91', sec: '212 212 216', isSharp: false },
+      sari_lacivert: { id: 'sari_lacivert', prim: '250 204 21', sec: '30 58 138', isSharp: true }
+    };
+
+    const DICT = {
+      tr: {
+        title: "Tasarım Stüdyosu",
+        modelLabel: "Yapay Zeka Modeli",
+        teamLogo: "Takım Logosu",
+        chestSponsor: "Göğüs Sponsoru",
+        kitSponsor: "Üretici Logosu",
+        promptLabel: "Nasıl bir forma hayal ediyorsun?",
+        promptPlaceholder: "Örn: Siyah zemin üzerine ince dikey çizgili...",
+        compLabel: "Görünüm Tarzı",
+        styleLabel: "Görünüm Stili",
+        lightLabel: "Işıklandırma",
+        generateBtn: "Formaları Oluştur",
+        generatingBtn: "Yapay Zeka Tasarlıyor",
+        downloadBg: "Arkaplanlı",
+        downloadPng: "Şeffaf (PNG)",
+        removingBgText: "Arkaplan Siliniyor...",
+        previewTitle: "Önizleme Alanı",
+        previewDesc: "Sol taraftaki paneli kullanarak ayarlarınızı yapın ve 4 farklı forma tasarımı üretmek için butona tıklayın.",
+        weavingTitle: "Kumaş Dokunuyor...",
+        weavingDesc: "Yapay zeka sponsorları formaya entegre ediyor",
+        settingsTitle: "Ayarlar",
+        themeLabel: "Tema",
+        darkTheme: "Koyu Tema",
+        lightTheme: "Açık Tema",
+        langLabel: "Dil",
+        paletteLabel: "Renk Paleti",
+        supportLabel: "Sosyal Medya & İletişim",
+        uploadText: "PNG / JPG Yükle",
+        removeText: "Kaldır",
+        errorImage: "Lütfen geçerli bir resim dosyası yükleyin.",
+        errorPrompt: "Lütfen nasıl bir forma istediğinizi açıklayın.",
+        errorGen: "Görsel oluşturulamadı. Lütfen farklı bir açıklama deneyin.",
+        comps: { sadece_forma: 'Sadece Forma', forma_sort: 'Forma + Şort', forma_sort_corap: 'Forma + Şort + Çorap' },
+        styles: { askida: 'Askıda Görünüm', dar_kesim: 'Dar Kesim (Slim Fit)', standart: 'Standart', ucan: 'Uçan (Dinamik)' },
+        lights: { standart: 'Standart Işık', gece: 'Gece Modu', gunduz: 'Gündüz Işığı', karanlik_sag: 'Karanlık Sağ', karanlik_sol: 'Karanlık Sol' },
+        palettes: { yesil_sari: 'Yeşil - Sarı', mavi_mor: 'Mavi - Mor', kirmizi_sari: 'Kırmızı - Sarı', siyah_beyaz: 'Siyah - Beyaz', sari_lacivert: 'Sarı - Lacivert' }
+      },
+      en: {
+        title: "Design Studio",
+        modelLabel: "AI Model",
+        teamLogo: "Team Logo",
+        chestSponsor: "Chest Sponsor",
+        kitSponsor: "Kit Sponsor",
+        promptLabel: "What kind of kit are you dreaming of?",
+        promptPlaceholder: "e.g., Modern away kit with thin vertical stripes...",
+        compLabel: "Composition",
+        styleLabel: "Visual Style",
+        lightLabel: "Lighting",
+        generateBtn: "Generate Kits",
+        generatingBtn: "AI is Designing",
+        downloadBg: "With BG",
+        downloadPng: "Transparent (PNG)",
+        removingBgText: "Removing BG...",
+        previewTitle: "Preview Area",
+        previewDesc: "Use the panel on the left to adjust settings and click generate to create 4 different kit variations.",
+        weavingTitle: "Weaving the fabric...",
+        weavingDesc: "AI is integrating sponsors into the kit",
+        settingsTitle: "Settings",
+        themeLabel: "Theme",
+        darkTheme: "Dark Theme",
+        lightTheme: "Light Theme",
+        langLabel: "Language",
+        paletteLabel: "Color Palette",
+        supportLabel: "Social Media & Contact",
+        uploadText: "Upload PNG / JPG",
+        removeText: "Remove",
+        errorImage: "Please upload a valid image file.",
+        errorPrompt: "Please describe the kit you want.",
+        errorGen: "Failed to generate image. Please try a different description.",
+        comps: { sadece_forma: 'Jersey Only', forma_sort: 'Jersey + Shorts', forma_sort_corap: 'Jersey + Shorts + Socks' },
+        styles: { askida: 'Hanging View', dar_kesim: 'Slim Fit', standart: 'Standard', ucan: 'Floating (Dynamic)' },
+        lights: { standart: 'Standard Light', gece: 'Night Mode', gunduz: 'Daylight', karanlik_sag: 'Dark Right', karanlik_sol: 'Dark Left' },
+        palettes: { yesil_sari: 'Green - Yellow', mavi_mor: 'Blue - Purple', kirmizi_sari: 'Red - Yellow', siyah_beyaz: 'Black - White', sari_lacivert: 'Yellow - Navy Blue' }
+      },
+      zh: {
+        title: "设计工作室",
+        modelLabel: "AI 模型",
+        teamLogo: "球队标志",
+        chestSponsor: "胸前赞助商",
+        kitSponsor: "球衣赞助商",
+        promptLabel: "你梦想什么样的球衣？",
+        promptPlaceholder: "例如：带有细竖条纹的现代客场球衣...",
+        compLabel: "构图风格",
+        styleLabel: "视觉风格",
+        lightLabel: "灯光",
+        generateBtn: "生成球衣",
+        generatingBtn: "AI 正在设计",
+        downloadBg: "带背景",
+        downloadPng: "透明 (PNG)",
+        removingBgText: "正在移除背景...",
+        previewTitle: "预览区",
+        previewDesc: "使用左侧面板调整设置，然后点击生成以创建 4 种不同的球衣变化。",
+        weavingTitle: "编织面料中...",
+        weavingDesc: "AI 正在将赞助商整合到球衣中",
+        settingsTitle: "设置",
+        themeLabel: "主题",
+        darkTheme: "深色主题",
+        lightTheme: "浅色主题",
+        langLabel: "语言",
+        paletteLabel: "调色板",
+        supportLabel: "社交媒体与联系",
+        uploadText: "上传 PNG / JPG",
+        removeText: "移除",
+        errorImage: "请上传有效的图像文件。",
+        errorPrompt: "请描述你想要的球衣。",
+        errorGen: "图像生成失败，请尝试其他描述。",
+        comps: { sadece_forma: '仅球衣', forma_sort: '球衣 + 短裤', forma_sort_corap: '球衣 + 短裤 + 袜子' },
+        styles: { askida: '悬挂视图', dar_kesim: '修身款', standart: '标准款', ucan: '漂浮 (动态)' },
+        lights: { standart: '标准灯光', gece: '夜间模式', gunduz: '日光', karanlik_sag: '暗右侧', karanlik_sol: '暗左侧' },
+        palettes: { yesil_sari: '绿 - 黄', mavi_mor: '蓝 - 紫', kirmizi_sari: '红 - 黄', siyah_beyaz: '黑 - 白', sari_lacivert: '黄 - 海军蓝' }
+      }
+    };
+
+    function App() {
+      const [selectedModel, setSelectedModel] = useState('gemini_2_5_flash');
+      const [prompt, setPrompt] = useState('');
+      const [selectedStyle, setSelectedStyle] = useState('standart');
+      const [selectedLighting, setSelectedLighting] = useState('standart');
+      const [selectedComposition, setSelectedComposition] = useState('sadece_forma');
+      
+      const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+      const [theme, setTheme] = useState('dark');
+      const [language, setLanguage] = useState('tr');
+      const [palette, setPalette] = useState('yesil_sari');
+      
+      const [teamLogo, setTeamLogo] = useState(null);
+      const [chestSponsor, setChestSponsor] = useState(null);
+      const [kitSponsor, setKitSponsor] = useState(null);
+
+      const [isGenerating, setIsGenerating] = useState(false);
+      const [generationProgress, setGenerationProgress] = useState(0);
+      const [generatedImages, setGeneratedImages] = useState([]);
+      const [processingBgIndex, setProcessingBgIndex] = useState(null);
+      const [error, setError] = useState(null);
+
+      const teamLogoRef = useRef(null);
+      const chestSponsorRef = useRef(null);
+      const kitSponsorRef = useRef(null);
+
+      const t = DICT[language] || DICT['tr'];
+
+      useEffect(() => {
+        if (theme === 'dark') document.documentElement.classList.add('dark');
+        else document.documentElement.classList.remove('dark');
+      }, [theme]);
+
+      useEffect(() => {
+        const pal = PALETTES[palette];
+        document.documentElement.style.setProperty('--color-primary', pal.prim);
+        document.documentElement.style.setProperty('--color-secondary', pal.sec);
+      }, [palette]);
+
+      const handleFileUpload = async (e, setter) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+          setError(t.errorImage);
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          setter({
+            file: file, preview: event.target.result,
+            mimeType: file.type, base64: event.target.result.split(',')[1]
+          });
+          setError(null);
+        };
+        reader.readAsDataURL(file);
+      };
+
+      const removeFile = (setter, ref) => {
+        setter(null);
+        if (ref.current) ref.current.value = '';
+      };
+
+      const generateSingleKit = async (payload) => {
+        let retries = 5;
+        let delay = 1000;
+        let result;
+        while (retries > 0) {
+          const response = await fetch(MODEL_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (response.ok) {
+            result = await response.json();
+            break;
+          }
+          retries--;
+          if (retries === 0) throw new Error('API Timeout');
+          await new Promise(r => setTimeout(r, delay));
+          delay *= 2;
+        }
+        const imagePart = result.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+        if (imagePart && imagePart.inlineData && imagePart.inlineData.data) {
+          return `data:${imagePart.inlineData.mimeType || 'image/jpeg'};base64,${imagePart.inlineData.data}`;
+        } else {
+          throw new Error('Image format error');
+        }
+      };
+
+      const generateKit = async () => {
+        if (!prompt.trim()) {
+          setError(t.errorPrompt);
+          return;
+        }
+
+        setIsGenerating(true);
+        setGenerationProgress(0);
+        setError(null);
+        setGeneratedImages([]);
+
+        try {
+          const compositionPrompt = COMPOSITIONS_PROMPTS[selectedComposition];
+          const stylePrompt = STYLE_PROMPTS[selectedStyle];
+          const lightingPrompt = LIGHTING_PROMPTS[selectedLighting];
+          
+          let finalPrompt = `Design a premium, highly detailed soccer uniform. 
+User description: ${prompt}. 
+Composition: ${compositionPrompt}
+Presentation Style: ${stylePrompt}. 
+Lighting environment: ${lightingPrompt}. 
+
+STRICT AND CRITICAL INSTRUCTIONS:
+1. DO NOT HALLUCINATE OR ADD RANDOM DETAILS. Strictly follow the user description.
+2. Ensure absolute visual coherence and realistic fabric textures.
+3. Do NOT add any random text, fake words, or made-up sponsor logos.
+4. If no chest sponsor is explicitly provided, the chest area MUST remain completely clean and blank.
+5. The image must look like high-quality professional product photography. 4k resolution, ultra-realistic.`;
+
+          if (teamLogo || chestSponsor || kitSponsor) {
+            finalPrompt += " Integrate the provided logos naturally into the fabric. Place the team logo on the left chest, kit sponsor on the right chest, and the main chest sponsor large in the center.";
+          }
+
+          const parts = [{ text: finalPrompt }];
+
+          if (teamLogo) parts.push({ inlineData: { mimeType: teamLogo.mimeType, data: teamLogo.base64 } });
+          if (chestSponsor) parts.push({ inlineData: { mimeType: chestSponsor.mimeType, data: chestSponsor.base64 } });
+          if (kitSponsor) parts.push({ inlineData: { mimeType: kitSponsor.mimeType, data: kitSponsor.base64 } });
+
+          const payload = { contents: [{ parts }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } };
+
+          const newImages = [];
+          for (let i = 1; i <= 4; i++) {
+            setGenerationProgress(i);
+            const res = await generateSingleKit(payload);
+            newImages.push(res);
+            setGeneratedImages([...newImages]);
+          }
+
+        } catch (err) {
+          console.error(err);
+          if (generatedImages.length === 0) {
+             setError(t.errorGen);
+          }
+        } finally {
+          setIsGenerating(false);
+          setGenerationProgress(0);
+        }
+      };
+
+      // Arkaplan silme ve indirme fonksiyonu
+      const downloadImage = async (url, index, removeBackground = false) => {
+        let finalUrl = url;
+
+        if (removeBackground) {
+          try {
+            setProcessingBgIndex(index);
+            // URL'yi blob'a çevir
+            const response = await fetch(url);
+            const blob = await response.blob();
+            
+            // imgly background removal kütüphanesini kullan
+            const transparentBlob = await imglyRemoveBackground(blob);
+            finalUrl = URL.createObjectURL(transparentBlob);
+          } catch (err) {
+            console.error("Arkaplan silme hatası:", err);
+            alert("Arkaplan silinirken bir hata oluştu. Orijinal resim indiriliyor.");
+          } finally {
+            setProcessingBgIndex(null);
+          }
+        }
+
+        const link = document.createElement('a');
+        link.href = finalUrl;
+        link.download = `zynex-kit-${Date.now()}-var${index+1}${removeBackground ? '-transparent' : ''}.png`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        // Eğer blob url oluşturulduysa hafızayı temizle
+        if (removeBackground && finalUrl !== url) {
+           URL.revokeObjectURL(finalUrl);
+        }
+      };
+
+      const FileUploadBox = ({ title, state, setter, inputRef, id }) => (
+        <div className="relative group">
+          <label className="block text-sm font-medium text-slate-500 dark:text-zinc-400 mb-2">{title}</label>
+          <input 
+            type="file" accept="image/png, image/jpeg" className="hidden" 
+            id={id} ref={inputRef} onChange={(e) => handleFileUpload(e, setter)}
+          />
+          <div 
+            onClick={() => !state && inputRef.current.click()}
+            className={`flex flex-col items-center justify-center w-full h-32 rounded-xl border-2 border-dashed transition-all duration-300
+              ${state 
+                ? 'border-primary bg-white dark:bg-zinc-900/50' 
+                : 'border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-900 hover:border-primary dark:hover:border-primary cursor-pointer'
+              }`}
+          >
+            {state ? (
+              <div className="relative w-full h-full p-2 flex items-center justify-center group/img">
+                <img src={state.preview} alt={title} className="max-h-full max-w-full object-contain drop-shadow-lg" />
+                <div className="absolute inset-0 bg-black/60 opacity-0 group-hover/img:opacity-100 flex items-center justify-center rounded-lg transition-opacity">
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); removeFile(setter, inputRef); }}
+                    className="text-red-400 hover:text-red-300 text-sm font-bold bg-zinc-900 px-3 py-1 rounded-full shadow-lg"
+                  >
+                    {t.removeText}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center text-slate-400 dark:text-zinc-500 group-hover:text-primary dark:group-hover:text-primary transition-colors">
+                <i className="ph ph-upload-simple text-2xl mb-2"></i>
+                <span className="text-xs font-medium">{t.uploadText}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+
+      // Dinamik UI Sınıfları
+      const getBgGradient = () => PALETTES[palette].isSharp 
+        ? 'bg-[linear-gradient(to_right,rgb(var(--color-primary))_50%,rgb(var(--color-secondary))_50%)]' 
+        : 'bg-gradient-to-r from-primary via-secondary to-primary';
+        
+      const getTextGradient = () => PALETTES[palette].isSharp 
+        ? 'bg-[linear-gradient(to_right,rgb(var(--color-primary))_50%,rgb(var(--color-secondary))_50%)] bg-clip-text text-transparent' 
+        : 'bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent';
+
+      return (
+        <div className="min-h-screen">
+          {/* Header */}
+          <header className="sticky top-0 z-50 bg-white/80 dark:bg-[#09090b]/80 backdrop-blur-xl border-b border-slate-200 dark:border-zinc-800/50 p-4 lg:px-8">
+            <div className="max-w-7xl mx-auto flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className={`w-10 h-10 rounded-xl ${getBgGradient()} flex items-center justify-center shadow-lg shadow-primary/30`}>
+                  <i className="ph-fill ph-t-shirt text-xl text-white mix-blend-overlay"></i>
+                </div>
+                <div>
+                  <h1 className={`text-2xl font-black tracking-tighter ${getTextGradient()} leading-none`}>
+                    ZYNEX
+                  </h1>
+                  <span className="text-[10px] uppercase tracking-[0.2em] text-slate-500 dark:text-zinc-500 font-bold">Kit Creator</span>
+                </div>
+              </div>
+              <div className="hidden sm:flex items-center gap-4 text-xs font-medium text-slate-400 dark:text-zinc-400">
+                <span className="flex items-center gap-1"><i className="ph-fill ph-sparkle text-sm text-secondary"></i> AI Powered</span>
+                <span className="w-1 h-1 rounded-full bg-slate-300 dark:bg-zinc-700"></span>
+                <span>Premium Design</span>
+              </div>
+              
+              <button 
+                onClick={() => setIsSettingsOpen(true)}
+                className="p-2 bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg hover:border-primary dark:hover:border-primary transition-colors ml-4 sm:ml-0 group"
+              >
+                <i className="ph ph-gear text-xl text-slate-500 dark:text-zinc-400 group-hover:text-primary transition-colors"></i>
+              </button>
+            </div>
+          </header>
+
+          {/* Main Content */}
+          <main className="max-w-7xl mx-auto p-4 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            {/* Left Column: Controls */}
+            <div className="lg:col-span-5 space-y-6">
+              <div className="bg-white dark:bg-zinc-900/40 border border-slate-200 dark:border-zinc-800/50 rounded-3xl p-6 backdrop-blur-sm shadow-xl dark:shadow-2xl">
+                
+                <div className="flex items-center gap-2 mb-6">
+                  <i className="ph-fill ph-palette text-xl text-primary"></i>
+                  <h2 className="text-lg font-bold">{t.title}</h2>
+                </div>
+
+                {/* AI Model Selection */}
+                <div className="mb-6">
+                  <label className="block text-sm font-medium text-slate-600 dark:text-zinc-300 mb-2">{t.modelLabel}</label>
+                  <div className="relative">
+                    <select 
+                      value={selectedModel} onChange={(e) => setSelectedModel(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-[#09090b] border border-slate-200 dark:border-zinc-800 rounded-xl p-3 appearance-none focus:outline-none focus:border-primary transition-all cursor-pointer font-medium"
+                    >
+                      {/* Gruplama için Set kullanımı */}
+                      {Array.from(new Set(Object.values(AI_MODELS).map(m => m.group))).map(group => (
+                        <optgroup key={group} label={group} className="bg-slate-100 dark:bg-zinc-900 text-primary">
+                          {Object.entries(AI_MODELS).filter(([_, m]) => m.group === group).map(([id, m]) => (
+                            <option key={id} value={id} className="text-slate-800 dark:text-zinc-200">{m.label}</option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                    <i className="ph ph-cpu text-xl absolute right-3 top-3 pointer-events-none text-slate-400 dark:text-zinc-500"></i>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3 mb-8">
+                  <FileUploadBox title={t.teamLogo} state={teamLogo} setter={setTeamLogo} inputRef={teamLogoRef} id="team-logo" />
+                  <FileUploadBox title={t.chestSponsor} state={chestSponsor} setter={setChestSponsor} inputRef={chestSponsorRef} id="chest-sponsor" />
+                  <FileUploadBox title={t.kitSponsor} state={kitSponsor} setter={setKitSponsor} inputRef={kitSponsorRef} id="kit-sponsor" />
+                </div>
+
+                <div className="mb-6">
+                  <label className="block text-sm font-medium text-slate-600 dark:text-zinc-300 mb-2">{t.promptLabel}</label>
+                  <textarea
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    placeholder={t.promptPlaceholder}
+                    className="w-full h-32 bg-slate-50 dark:bg-[#09090b] border border-slate-200 dark:border-zinc-800 rounded-xl p-4 text-slate-800 dark:text-zinc-200 placeholder-slate-400 dark:placeholder-zinc-600 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all resize-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600 dark:text-zinc-300 mb-2">{t.compLabel}</label>
+                    <div className="relative">
+                      <select 
+                        value={selectedComposition} onChange={(e) => setSelectedComposition(e.target.value)}
+                        className="w-full bg-slate-50 dark:bg-[#09090b] border border-slate-200 dark:border-zinc-800 rounded-xl p-3 appearance-none focus:outline-none focus:border-primary transition-all cursor-pointer"
+                      >
+                        {Object.entries(t.comps).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                      </select>
+                      <i className="ph ph-stack text-xl absolute right-3 top-3 pointer-events-none text-slate-400 dark:text-zinc-500"></i>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600 dark:text-zinc-300 mb-2">{t.styleLabel}</label>
+                    <div className="relative">
+                      <select 
+                        value={selectedStyle} onChange={(e) => setSelectedStyle(e.target.value)}
+                        className="w-full bg-slate-50 dark:bg-[#09090b] border border-slate-200 dark:border-zinc-800 rounded-xl p-3 appearance-none focus:outline-none focus:border-primary transition-all cursor-pointer"
+                      >
+                        {Object.entries(t.styles).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                      </select>
+                      <i className="ph ph-t-shirt text-xl absolute right-3 top-3 pointer-events-none text-slate-400 dark:text-zinc-500"></i>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600 dark:text-zinc-300 mb-2">{t.lightLabel}</label>
+                    <div className="relative">
+                      <select 
+                        value={selectedLighting} onChange={(e) => setSelectedLighting(e.target.value)}
+                        className="w-full bg-slate-50 dark:bg-[#09090b] border border-slate-200 dark:border-zinc-800 rounded-xl p-3 appearance-none focus:outline-none focus:border-primary transition-all cursor-pointer"
+                      >
+                        {Object.entries(t.lights).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                      </select>
+                      <i className="ph ph-sun text-xl absolute right-3 top-3 pointer-events-none text-slate-400 dark:text-zinc-500"></i>
+                    </div>
+                  </div>
+                </div>
+
+                {error && (
+                  <div className="mb-6 p-4 bg-red-100 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-xl flex items-start gap-3 text-red-600 dark:text-red-400">
+                    <i className="ph-fill ph-warning-circle text-xl shrink-0 mt-0.5"></i>
+                    <p className="text-sm">{error}</p>
+                  </div>
+                )}
+
+                <button
+                  onClick={generateKit}
+                  disabled={isGenerating}
+                  className={`w-full relative group overflow-hidden rounded-2xl p-4 font-bold text-white transition-all duration-300 ${
+                    isGenerating 
+                    ? 'bg-slate-300 dark:bg-zinc-800 cursor-not-allowed' 
+                    : `${getBgGradient()} hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-primary/30 bg-[length:200%_auto] hover:bg-right`
+                  }`}
+                >
+                  <div className="relative z-10 flex items-center justify-center gap-2 drop-shadow-md">
+                    {isGenerating ? (
+                      <>
+                        <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        <span>{t.generatingBtn} ({generationProgress}/4)...</span>
+                      </>
+                    ) : (
+                      <>
+                        <i className="ph-bold ph-magic-wand text-xl"></i>
+                        <span>{t.generateBtn}</span>
+                      </>
+                    )}
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {/* Right Column: Preview Area (4 Grid) */}
+            <div className="lg:col-span-7 h-[650px] lg:h-[800px] rounded-3xl bg-slate-100 dark:bg-zinc-900/20 border border-slate-200 dark:border-zinc-800/50 p-2 relative flex flex-col overflow-hidden">
+              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-primary/20 dark:bg-primary/10 blur-[100px] rounded-full pointer-events-none"></div>
+              <div className="absolute top-1/4 right-1/4 w-64 h-64 bg-secondary/20 dark:bg-secondary/10 blur-[80px] rounded-full pointer-events-none"></div>
+
+              <div className="flex-1 w-full h-full rounded-2xl bg-white/80 dark:bg-[#09090b]/80 backdrop-blur-xl border border-slate-200 dark:border-zinc-800/80 relative flex items-center justify-center overflow-y-auto custom-scrollbar">
+                
+                {!isGenerating && generatedImages.length === 0 && (
+                  <div className="flex flex-col items-center justify-center text-slate-500 dark:text-zinc-600 gap-4 p-8 text-center z-10">
+                    <div className="w-24 h-24 rounded-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex items-center justify-center mb-2">
+                      <i className="ph ph-image text-5xl opacity-30"></i>
+                    </div>
+                    <h3 className="text-xl font-bold text-slate-700 dark:text-zinc-400">{t.previewTitle}</h3>
+                    <p className="text-sm max-w-sm">{t.previewDesc}</p>
+                  </div>
+                )}
+
+                {(generatedImages.length > 0 || isGenerating) && (
+                  <div className="absolute inset-0 p-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 h-max min-h-full">
+                      {/* Render completed images */}
+                      {generatedImages.map((img, idx) => (
+                        <div key={idx} className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-zinc-800/80 bg-slate-50 dark:bg-[#09090b]/50 aspect-[4/5] sm:aspect-auto min-h-[350px]">
+                          <img src={img} alt={`Zynex Variation ${idx+1}`} className="w-full h-full object-contain" />
+                          
+                          {/* Processing BG Overlay */}
+                          {processingBgIndex === idx && (
+                             <div className="absolute inset-0 bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center z-20">
+                                <i className="ph ph-eraser text-4xl text-primary animate-bounce mb-3"></i>
+                                <span className="text-white font-bold text-sm tracking-widest uppercase">{t.removingBgText}</span>
+                             </div>
+                          )}
+
+                          {/* Download Buttons Overlay */}
+                          <div className="absolute inset-x-0 bottom-0 p-4 bg-gradient-to-t from-black/90 via-black/50 to-transparent translate-y-8 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 flex flex-col gap-2 justify-end items-center h-full">
+                            
+                            <button 
+                              onClick={() => downloadImage(img, idx, false)}
+                              disabled={processingBgIndex === idx}
+                              className="w-3/4 flex items-center justify-center gap-2 bg-zinc-800/90 hover:bg-zinc-700 backdrop-blur border border-zinc-600 hover:border-slate-300 text-white px-4 py-2.5 rounded-xl font-bold shadow-2xl transition-all hover:scale-[1.02] active:scale-95 text-sm"
+                            >
+                              <i className="ph-bold ph-image text-lg"></i>
+                              {t.downloadBg}
+                            </button>
+
+                            <button 
+                              onClick={() => downloadImage(img, idx, true)}
+                              disabled={processingBgIndex === idx}
+                              className={`w-3/4 flex items-center justify-center gap-2 bg-zinc-900/90 backdrop-blur border border-primary/50 hover:border-primary text-primary hover:text-primary px-4 py-2.5 rounded-xl font-bold shadow-[0_0_15px_rgba(var(--color-primary),0.2)] transition-all hover:scale-[1.02] active:scale-95 text-sm ${processingBgIndex === idx ? 'opacity-50 cursor-not-allowed' : ''}`}
+                            >
+                              <i className="ph-bold ph-scissors text-lg"></i>
+                              {t.downloadPng}
+                            </button>
+
+                          </div>
+                        </div>
+                      ))}
+                      
+                      {/* Render loading placeholders if currently generating */}
+                      {isGenerating && Array.from({length: 4 - generatedImages.length}).map((_, idx) => (
+                        <div key={'loading'+idx} className="flex flex-col items-center justify-center rounded-xl border border-slate-200 dark:border-zinc-800/80 bg-white/50 dark:bg-[#09090b]/50 aspect-[4/5] sm:aspect-auto min-h-[350px]">
+                          <div className="relative">
+                            <div className="w-16 h-16 border-4 border-slate-200 dark:border-zinc-800 rounded-full"></div>
+                            <div className="absolute top-0 left-0 w-16 h-16 border-4 border-transparent border-t-primary border-r-secondary rounded-full animate-spin"></div>
+                            <i className="ph-fill ph-t-shirt absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-2xl text-primary animate-pulse"></i>
+                          </div>
+                          <div className="mt-4 text-center">
+                            <h3 className={`text-sm font-bold ${getTextGradient()} animate-pulse`}>
+                              {t.weavingTitle}
+                            </h3>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                
+              </div>
+            </div>
+          </main>
+
+          {/* Settings Modal */}
+          {isSettingsOpen && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+              <div className="w-full max-w-md bg-white dark:bg-[#09090b] border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden transition-colors">
+                <div className="p-6 border-b border-slate-200 dark:border-zinc-800/50 flex justify-between items-center">
+                  <h3 className="text-xl font-bold flex items-center gap-2">
+                    <i className="ph-fill ph-gear text-primary text-xl"></i>
+                    {t.settingsTitle}
+                  </h3>
+                  <button onClick={() => setIsSettingsOpen(false)} className="text-slate-400 hover:text-black dark:text-zinc-500 dark:hover:text-white transition-colors">
+                    <i className="ph-bold ph-x text-xl"></i>
+                  </button>
+                </div>
+                
+                <div className="p-6 space-y-5">
+                  {/* Renk Paleti */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600 dark:text-zinc-400 mb-2">{t.paletteLabel}</label>
+                    <select 
+                      value={palette} onChange={(e) => setPalette(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-3 focus:outline-none focus:border-primary cursor-pointer transition-colors font-medium"
+                    >
+                      {Object.entries(t.palettes).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                    </select>
+                  </div>
+
+                  {/* Tema */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600 dark:text-zinc-400 mb-2">{t.themeLabel}</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button 
+                        onClick={() => setTheme('dark')}
+                        className={`py-2 px-4 rounded-xl border transition-all ${theme === 'dark' ? 'border-primary bg-primary/10 text-primary font-bold' : 'border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800'}`}
+                      >
+                        {t.darkTheme}
+                      </button>
+                      <button 
+                        onClick={() => setTheme('light')}
+                        className={`py-2 px-4 rounded-xl border transition-all ${theme === 'light' ? 'border-primary bg-primary/10 text-primary font-bold' : 'border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800'}`}
+                      >
+                        {t.lightTheme}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Dil */}
+                  <div>
+                    <label className="block text-sm font-medium text-slate-600 dark:text-zinc-400 mb-2">{t.langLabel}</label>
+                    <select 
+                      value={language} onChange={(e) => setLanguage(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl p-3 focus:outline-none focus:border-primary cursor-pointer transition-colors"
+                    >
+                      <option value="tr">Türkçe</option>
+                      <option value="en">English</option>
+                      <option value="zh">中文 (Chinese)</option>
+                    </select>
+                  </div>
+
+                  {/* Sosyal Medya & İletişim */}
+                  <div className="pt-4 border-t border-slate-200 dark:border-zinc-800/50 flex flex-col gap-3">
+                    <label className="block text-sm font-medium text-slate-600 dark:text-zinc-400 mb-1">{t.supportLabel}</label>
+                    
+                    <a href="https://www.instagram.com/zynex.44/" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-slate-600 dark:text-zinc-300 hover:text-primary dark:hover:text-primary transition-colors font-medium">
+                      <i className="ph-fill ph-instagram-logo text-xl text-[#E1306C]"></i> @zynex.44
+                    </a>
+                    
+                    <a href="https://www.youtube.com/@Zynex-44" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-slate-600 dark:text-zinc-300 hover:text-primary dark:hover:text-primary transition-colors font-medium">
+                      <i className="ph-fill ph-youtube-logo text-xl text-[#FF0000]"></i> @Zynex-44
+                    </a>
+                    
+                    <a href="mailto:aliegay125@gmail.com" className="inline-flex items-center gap-2 text-slate-600 dark:text-zinc-300 hover:text-primary dark:hover:text-primary transition-colors font-medium">
+                      <i className="ph-fill ph-envelope-simple text-xl text-primary"></i> aliegay125@gmail.com
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Custom Scrollbar css for grid */}
+          <style dangerouslySetInnerHTML={{__html: `
+            .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+            .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+            .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(var(--color-primary), 0.3); border-radius: 10px; }
+            .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(var(--color-primary), 0.6); }
+          `}} />
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
